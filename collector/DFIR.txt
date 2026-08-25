@@ -1,0 +1,916 @@
+<#
+.SYNOPSIS
+    Advanced Windows DFIR Triage & Threat Hunting Framework
+
+.DESCRIPTION
+    Comprehensive Windows DFIR and Threat Hunting script focused on:
+    
+    - Initial Triage
+    - Persistence Hunting
+    - Command & Control Detection
+    - Exfiltration Detection
+    - LOLBIN Abuse
+    - WMI Persistence
+    - Network Analysis
+    - Timeline Correlation
+    - Registry Persistence
+    - Remote Access Tools
+    - File Hashing
+    - Parent/Child Process Analysis
+    - MITRE ATT&CK Mapping
+
+.NOTES
+    
+#>
+
+# =========================================================
+# Setup
+# =========================================================
+
+$TimeStamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
+$OutputDir = "C:\DFIR_Triage_$TimeStamp"
+
+New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
+
+Write-Host "`n[+] Starting Advanced DFIR Triage & Threat Hunting..." -ForegroundColor Cyan
+
+# =========================================================
+# Variables
+# =========================================================
+
+# Common Legitimate Ports
+$CommonPorts = @(80,443,53,135,139,445,3389,22)
+
+# Suspicious Directories
+$SuspiciousDirs = @(
+    '\AppData\',
+    '\ProgramData\',
+    '\Temp\',
+    '\Users\Public\',
+    '\Videos\',
+    '\Music\',
+    '\Pictures\',
+    '\$Recycle.Bin'
+)
+
+# LOLBINs
+$LOLBins = @(
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "rundll32.exe",
+    "regsvr32.exe",
+    "mshta.exe",
+    "certutil.exe",
+    "bitsadmin.exe",
+    "wmic.exe",
+    "installutil.exe",
+    "schtasks.exe",
+    "sc.exe",
+    "reg.exe"
+)
+
+# Remote Access Tools
+$RemoteTools = @(
+    "teamviewer",
+    "anydesk",
+    "screenconnect",
+    "atera",
+    "vnc",
+    "ultravnc",
+    "tightvnc",
+    "rustdesk"
+)
+
+# Exfiltration Tools
+$ExfilTools = @(
+    "rclone",
+    "mega",
+    "megasync",
+    "winscp",
+    "filezilla",
+    "scp",
+    "pscp",
+    "rsync",
+    "curl",
+    "wget",
+    "ftp"
+)
+
+# Tunneling Tools
+$TunnelKeywords = @(
+    "plink",
+    "ssh",
+    "putty",
+    "chisel",
+    "iodine",
+    "dns2tcp",
+    "frp"
+)
+
+# Cloud Storage Domains
+$CloudStorageDomains = @(
+    "dropbox",
+    "onedrive",
+    "googleapis",
+    "drive.google",
+    "box.com",
+    "mega.nz",
+    "icloud"
+)
+
+# Common Exfiltration Domains
+$ExfilDomains = @(
+    "anonfiles",
+    "dropmefiles",
+    "file.io",
+    "mega",
+    "temp.sh",
+    "transfer.sh",
+    "gofile",
+    "sendspace",
+    "mediafire"
+)
+
+# =========================================================
+# 1. Process Tree Collection
+# =========================================================
+
+Write-Host "[+] Collecting process tree..."
+
+$ProcessTree = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+Select-Object `
+    ProcessId,
+    ParentProcessId,
+    Name,
+    ExecutablePath,
+    CommandLine,
+    CreationDate
+
+$ProcessTree |
+Export-Csv "$OutputDir\Process_Tree.csv" -NoTypeInformation
+
+# =========================================================
+# 2. Suspicious Process Hunting
+# =========================================================
+
+Write-Host "[+] Hunting suspicious processes..."
+
+$SuspiciousProcesses = Get-CimInstance Win32_Process |
+Where-Object {
+
+    $SuspiciousPath = $false
+
+    foreach ($dir in $SuspiciousDirs) {
+
+        if ($_.ExecutablePath -match [regex]::Escape($dir)) {
+            $SuspiciousPath = $true
+        }
+    }
+
+    $SuspiciousPath -or
+
+    ($_.Name -match '^(cmd|powershell|pwsh)\.exe$') -or
+
+    ($_.CommandLine -match '(-enc|-encodedcommand)') -or
+
+    ($_.ExecutablePath -match '\\SysWOW64\\' -and
+     $_.CommandLine -ne $_.ExecutablePath) -or
+
+    ($_.Name -eq "sc.exe" -and
+     $_.CommandLine -match 'create|config') -or
+
+    ($_.Name -eq "schtasks.exe" -and
+     $_.CommandLine -match '/create') -or
+
+    ($_.Name -eq "reg.exe" -and
+     $_.CommandLine -match 'add|delete|import')
+
+} |
+Select-Object `
+    ProcessId,
+    ParentProcessId,
+    Name,
+    ExecutablePath,
+    CommandLine,
+    CreationDate
+
+$SuspiciousProcesses |
+Export-Csv "$OutputDir\Suspicious_Processes.csv" -NoTypeInformation
+
+# =========================================================
+# 3. LOLBIN Detection
+# =========================================================
+
+Write-Host "[+] Hunting LOLBIN activity..."
+
+Get-CimInstance Win32_Process |
+Where-Object {
+    $LOLBins -contains $_.Name
+} |
+Select-Object `
+    ProcessId,
+    ParentProcessId,
+    Name,
+    ExecutablePath,
+    CommandLine,
+    CreationDate |
+Export-Csv "$OutputDir\LOLBins.csv" -NoTypeInformation
+
+# =========================================================
+# 4. Encoded PowerShell Detection
+# =========================================================
+
+Write-Host "[+] Detecting encoded PowerShell..."
+
+Get-CimInstance Win32_Process |
+Where-Object {
+
+    $_.Name -match 'powershell|pwsh' -and
+    $_.CommandLine -match '(-enc|-encodedcommand)'
+
+} |
+Select-Object `
+    ProcessId,
+    ParentProcessId,
+    Name,
+    CommandLine,
+    CreationDate |
+Export-Csv "$OutputDir\Encoded_PowerShell.csv" -NoTypeInformation
+
+# =========================================================
+# 5. Network Connections
+# =========================================================
+
+Write-Host "[+] Collecting network connections..."
+
+$NetConnections = Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue |
+ForEach-Object {
+
+    $proc = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue
+
+    [PSCustomObject]@{
+        ProcessName   = $proc.ProcessName
+        PID           = $_.OwningProcess
+        LocalAddress  = $_.LocalAddress
+        LocalPort     = $_.LocalPort
+        RemoteAddress = $_.RemoteAddress
+        RemotePort    = $_.RemotePort
+        State         = $_.State
+    }
+}
+
+$NetConnections |
+Export-Csv "$OutputDir\Network_Connections.csv" -NoTypeInformation
+
+# =========================================================
+# 6. Non-Standard Ports
+# =========================================================
+
+Write-Host "[+] Hunting non-standard ports..."
+
+$NetConnections |
+Where-Object {
+
+    $CommonPorts -notcontains $_.RemotePort
+
+} |
+Export-Csv "$OutputDir\Non_Standard_Ports.csv" -NoTypeInformation
+
+# =========================================================
+# 7. Listening Ports
+# =========================================================
+
+Write-Host "[+] Collecting listening ports..."
+
+Get-NetTCPConnection -State Listen |
+ForEach-Object {
+
+    $proc = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue
+
+    [PSCustomObject]@{
+        LocalAddress = $_.LocalAddress
+        LocalPort    = $_.LocalPort
+        ProcessName  = $proc.ProcessName
+        PID          = $_.OwningProcess
+    }
+
+} |
+Export-Csv "$OutputDir\Listening_Ports.csv" -NoTypeInformation
+
+# =========================================================
+# 8. Remote Access Tool Detection
+# =========================================================
+
+Write-Host "[+] Hunting Remote Access Tools..."
+
+Get-CimInstance Win32_Process |
+Where-Object {
+
+    $cmd = $_.CommandLine.ToLower()
+
+    foreach ($tool in $RemoteTools) {
+
+        if ($cmd -match $tool) {
+            return $true
+        }
+    }
+
+    return $false
+
+} |
+Select-Object `
+    ProcessId,
+    ParentProcessId,
+    Name,
+    ExecutablePath,
+    CommandLine,
+    CreationDate |
+Export-Csv "$OutputDir\Remote_Access_Tools.csv" -NoTypeInformation
+
+# =========================================================
+# 9. Exfiltration Tool Detection
+# =========================================================
+
+Write-Host "[+] Hunting exfiltration tools..."
+
+Get-CimInstance Win32_Process |
+Where-Object {
+
+    $cmd = $_.CommandLine.ToLower()
+
+    foreach ($tool in $ExfilTools) {
+
+        if ($cmd -match $tool) {
+            return $true
+        }
+    }
+
+    return $false
+
+} |
+Select-Object `
+    ProcessId,
+    ParentProcessId,
+    Name,
+    ExecutablePath,
+    CommandLine,
+    CreationDate |
+Export-Csv "$OutputDir\Exfiltration_Tools.csv" -NoTypeInformation
+
+# =========================================================
+# 10. Protocol Tunneling Detection
+# =========================================================
+
+Write-Host "[+] Hunting tunneling activity..."
+
+Get-CimInstance Win32_Process |
+Where-Object {
+
+    $cmd = $_.CommandLine.ToLower()
+
+    foreach ($keyword in $TunnelKeywords) {
+
+        if ($cmd -match $keyword) {
+            return $true
+        }
+    }
+
+    return $false
+
+} |
+Select-Object `
+    ProcessId,
+    ParentProcessId,
+    Name,
+    ExecutablePath,
+    CommandLine |
+Export-Csv "$OutputDir\Protocol_Tunneling.csv" -NoTypeInformation
+
+# =========================================================
+# 11. File Hash Collection
+# =========================================================
+
+Write-Host "[+] Collecting SHA256 hashes..."
+
+$HashResults = foreach ($proc in $SuspiciousProcesses) {
+
+    if ($proc.ExecutablePath -and
+        (Test-Path $proc.ExecutablePath)) {
+
+        try {
+
+            $hash = Get-FileHash `
+                $proc.ExecutablePath `
+                -Algorithm SHA256
+
+            [PSCustomObject]@{
+                ProcessName = $proc.Name
+                Path        = $proc.ExecutablePath
+                SHA256      = $hash.Hash
+            }
+
+        } catch {}
+    }
+}
+
+$HashResults |
+Export-Csv "$OutputDir\File_Hashes.csv" -NoTypeInformation
+
+# =========================================================
+# 12. Services
+# =========================================================
+
+Write-Host "[+] Collecting services..."
+
+Get-CimInstance Win32_Service |
+Select-Object `
+    Name,
+    DisplayName,
+    State,
+    StartMode,
+    PathName |
+Export-Csv "$OutputDir\Services.csv" -NoTypeInformation
+
+# =========================================================
+# 13. Service Install Events
+# =========================================================
+
+Write-Host "[+] Reviewing service installation events..."
+
+Get-WinEvent -FilterHashtable @{
+    LogName='System'
+    ID=7045
+} -MaxEvents 100 -ErrorAction SilentlyContinue |
+Select-Object `
+    TimeCreated,
+    Id,
+    ProviderName,
+    Message |
+Export-Csv "$OutputDir\Service_Install_Events.csv" -NoTypeInformation
+
+# =========================================================
+# 14. Scheduled Tasks
+# =========================================================
+
+Write-Host "[+] Collecting scheduled tasks..."
+
+Get-ScheduledTask |
+ForEach-Object {
+
+    [PSCustomObject]@{
+        TaskName  = $_.TaskName
+        TaskPath  = $_.TaskPath
+        State     = $_.State
+        Execute   = ($_.Actions.Execute -join "; ")
+        Arguments = ($_.Actions.Arguments -join "; ")
+    }
+
+} |
+Export-Csv "$OutputDir\Scheduled_Tasks.csv" -NoTypeInformation
+
+# =========================================================
+# 15. Scheduled Task Creation Events
+# =========================================================
+
+Write-Host "[+] Reviewing scheduled task creation events..."
+
+Get-WinEvent -FilterHashtable @{
+    LogName='Security'
+    ID=4698
+} -MaxEvents 100 -ErrorAction SilentlyContinue |
+Select-Object `
+    TimeCreated,
+    Id,
+    ProviderName,
+    Message |
+Export-Csv "$OutputDir\Scheduled_Task_Events.csv" -NoTypeInformation
+
+# =========================================================
+# 16. Registry Persistence
+# =========================================================
+
+Write-Host "[+] Hunting registry persistence..."
+
+$PersistenceKeys = @(
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run",
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce",
+    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Run",
+    "HKLM:\Software\Microsoft\Windows\CurrentVersion\RunOnce",
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run",
+    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run"
+)
+
+$RegistryResults = foreach ($key in $PersistenceKeys) {
+
+    if (Test-Path $key) {
+
+        try {
+
+            Get-ItemProperty $key |
+            Select-Object PSPath, *
+
+        } catch {}
+    }
+}
+
+$RegistryResults |
+Out-File "$OutputDir\Registry_Persistence.txt"
+
+# =========================================================
+# 17. Startup Folder Persistence
+# =========================================================
+
+Write-Host "[+] Checking startup folders..."
+
+$StartupPaths = @(
+    "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup",
+    "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Startup"
+)
+
+foreach ($path in $StartupPaths) {
+
+    if (Test-Path $path) {
+
+        Get-ChildItem $path -Force |
+        Select-Object `
+            FullName,
+            CreationTime,
+            LastWriteTime |
+        Export-Csv "$OutputDir\Startup_Folder.csv" -NoTypeInformation -Append
+    }
+}
+
+# =========================================================
+# 18. Local Users
+# =========================================================
+
+Write-Host "[+] Collecting local users..."
+
+Get-LocalUser |
+Select-Object `
+    Name,
+    Enabled,
+    LastLogon,
+    PasswordLastSet |
+Export-Csv "$OutputDir\Local_Users.csv" -NoTypeInformation
+
+# =========================================================
+# 19. Local Group Membership
+# =========================================================
+
+Write-Host "[+] Enumerating local group memberships..."
+
+$Groups = @(
+    "Administrators",
+    "Remote Desktop Users",
+    "Users"
+)
+
+foreach ($group in $Groups) {
+
+    try {
+
+        Get-LocalGroupMember $group |
+        Select-Object @{
+            Name="Group"
+            Expression={$group}
+        }, Name, ObjectClass |
+        Export-Csv "$OutputDir\Local_Group_Members.csv" `
+        -NoTypeInformation -Append
+
+    } catch {}
+}
+
+# =========================================================
+# 20. WMI Persistence Detection
+# =========================================================
+
+Write-Host "[+] Checking WMI persistence..."
+
+try {
+
+    Get-WmiObject -Namespace root\subscription `
+        -Class __EventFilter |
+    Export-Csv "$OutputDir\WMI_EventFilters.csv" -NoTypeInformation
+
+    Get-WmiObject -Namespace root\subscription `
+        -Class CommandLineEventConsumer |
+    Export-Csv "$OutputDir\WMI_CommandLineConsumers.csv" -NoTypeInformation
+
+    Get-WmiObject -Namespace root\subscription `
+        -Class __FilterToConsumerBinding |
+    Export-Csv "$OutputDir\WMI_FilterBindings.csv" -NoTypeInformation
+
+} catch {
+
+    Write-Host "[-] Unable to enumerate WMI persistence"
+}
+
+# =========================================================
+# 21. WMI Spawned Processes
+# =========================================================
+
+Write-Host "[+] Hunting WMI spawned processes..."
+
+Get-CimInstance Win32_Process |
+ForEach-Object {
+
+    $Parent = Get-CimInstance Win32_Process `
+        -Filter "ProcessId=$($_.ParentProcessId)" `
+        -ErrorAction SilentlyContinue
+
+    if ($Parent.Name -eq "WmiPrvSE.exe") {
+
+        [PSCustomObject]@{
+            ParentProcess  = $Parent.Name
+            ParentPID      = $_.ParentProcessId
+            ChildProcess   = $_.Name
+            ChildPID       = $_.ProcessId
+            CommandLine    = $_.CommandLine
+            ExecutablePath = $_.ExecutablePath
+        }
+    }
+
+} |
+Export-Csv "$OutputDir\WMI_Spawned_Processes.csv" -NoTypeInformation
+
+# =========================================================
+# 22. DNS Cache Collection
+# =========================================================
+
+Write-Host "[+] Collecting DNS cache..."
+
+$DNSCache = Get-DnsClientCache -ErrorAction SilentlyContinue
+
+$DNSCache |
+Export-Csv "$OutputDir\DNS_Cache.csv" -NoTypeInformation
+
+# =========================================================
+# 23. Cloud Storage DNS Queries
+# =========================================================
+
+Write-Host "[+] Hunting cloud storage DNS queries..."
+
+$DNSCache |
+Where-Object {
+
+    $entry = $_.Entry.ToLower()
+
+    foreach ($domain in $CloudStorageDomains) {
+
+        if ($entry -match $domain) {
+            return $true
+        }
+    }
+
+    return $false
+
+} |
+Export-Csv "$OutputDir\Cloud_Storage_DNS.csv" -NoTypeInformation
+
+# =========================================================
+# 24. Exfiltration Site DNS Queries
+# =========================================================
+
+Write-Host "[+] Hunting exfiltration-related DNS queries..."
+
+$DNSCache |
+Where-Object {
+
+    $entry = $_.Entry.ToLower()
+
+    foreach ($domain in $ExfilDomains) {
+
+        if ($entry -match $domain) {
+            return $true
+        }
+    }
+
+    return $false
+
+} |
+Export-Csv "$OutputDir\Exfiltration_DNS.csv" -NoTypeInformation
+
+# =========================================================
+# 25. Suspicious DNS Query Lengths
+# =========================================================
+
+Write-Host "[+] Hunting suspicious DNS query lengths..."
+
+$DNSLengths = $DNSCache |
+Where-Object {
+    $_.Entry -ne $null
+} |
+ForEach-Object {
+
+    [PSCustomObject]@{
+        DNSQuery = $_.Entry
+        Length   = $_.Entry.Length
+    }
+}
+
+$AverageLength = (
+    $DNSLengths |
+    Measure-Object Length -Average
+).Average
+
+$DNSLengths |
+Where-Object {
+    $_.Length -gt $AverageLength
+} |
+Export-Csv "$OutputDir\Suspicious_DNS_Lengths.csv" -NoTypeInformation
+
+# =========================================================
+# 26. Beaconing Detection
+# =========================================================
+
+Write-Host "[+] Detecting potential beaconing activity..."
+
+$NetConnections |
+Group-Object RemoteAddress |
+Where-Object {
+    $_.Count -gt 5
+} |
+Select-Object `
+    Name,
+    Count |
+Export-Csv "$OutputDir\Potential_Beaconing.csv" -NoTypeInformation
+
+# =========================================================
+# 27. Timeline Correlation (+/- 10 mins)
+# =========================================================
+
+Write-Host "[+] Collecting recent file modifications..."
+
+Get-ChildItem C:\ -Recurse -ErrorAction SilentlyContinue |
+Where-Object {
+    $_.LastWriteTime -gt (Get-Date).AddMinutes(-10)
+} |
+Select-Object `
+    FullName,
+    CreationTime,
+    LastWriteTime |
+Export-Csv "$OutputDir\Recent_File_Changes.csv" -NoTypeInformation
+
+Write-Host "[+] Collecting recent process creations..."
+
+Get-CimInstance Win32_Process |
+Where-Object {
+    $_.CreationDate -gt (Get-Date).AddMinutes(-10)
+} |
+Select-Object `
+    ProcessId,
+    ParentProcessId,
+    Name,
+    ExecutablePath,
+    CommandLine,
+    CreationDate |
+Export-Csv "$OutputDir\Recent_Process_Creations.csv" -NoTypeInformation
+
+# =========================================================
+# 28. Parent/Child Relationship Mapping
+# =========================================================
+
+Write-Host "[+] Building parent-child process relationships..."
+
+Get-CimInstance Win32_Process |
+ForEach-Object {
+
+    $Parent = Get-CimInstance Win32_Process `
+        -Filter "ProcessId=$($_.ParentProcessId)" `
+        -ErrorAction SilentlyContinue
+
+    [PSCustomObject]@{
+        ParentProcess = $Parent.Name
+        ParentPID     = $_.ParentProcessId
+        ChildProcess  = $_.Name
+        ChildPID      = $_.ProcessId
+        CommandLine   = $_.CommandLine
+        CreationDate  = $_.CreationDate
+    }
+
+} |
+Export-Csv "$OutputDir\Parent_Child_Relationships.csv" -NoTypeInformation
+
+# =========================================================
+# 29. Sysmon Event ID 1 - Process Creation
+# =========================================================
+
+Write-Host "[+] Collecting Sysmon Process Creation events..."
+
+Get-WinEvent -FilterHashtable @{
+    LogName='Microsoft-Windows-Sysmon/Operational'
+    ID=1
+} -MaxEvents 200 -ErrorAction SilentlyContinue |
+Select-Object `
+    TimeCreated,
+    Id,
+    ProviderName,
+    Message |
+Export-Csv "$OutputDir\Sysmon_ProcessCreation.csv" -NoTypeInformation
+
+# =========================================================
+# 30. Sysmon Event ID 3 - Network Connections
+# =========================================================
+
+Write-Host "[+] Collecting Sysmon Network Connection events..."
+
+Get-WinEvent -FilterHashtable @{
+    LogName='Microsoft-Windows-Sysmon/Operational'
+    ID=3
+} -MaxEvents 200 -ErrorAction SilentlyContinue |
+Select-Object `
+    TimeCreated,
+    Id,
+    ProviderName,
+    Message |
+Export-Csv "$OutputDir\Sysmon_NetworkConnections.csv" -NoTypeInformation
+
+# =========================================================
+# 31. Sysmon Event ID 22 - DNS Queries
+# =========================================================
+
+Write-Host "[+] Collecting Sysmon DNS Query events..."
+
+Get-WinEvent -FilterHashtable @{
+    LogName='Microsoft-Windows-Sysmon/Operational'
+    ID=22
+} -MaxEvents 200 -ErrorAction SilentlyContinue |
+Select-Object `
+    TimeCreated,
+    Id,
+    ProviderName,
+    Message |
+Export-Csv "$OutputDir\Sysmon_DNSQueries.csv" -NoTypeInformation
+
+# =========================================================
+# 32. System Information
+# =========================================================
+
+Write-Host "[+] Collecting system information..."
+
+systeminfo |
+Out-File "$OutputDir\SystemInfo.txt"
+
+# =========================================================
+# 33. Compress Results
+# =========================================================
+
+Write-Host "[+] Compressing triage results..."
+
+Compress-Archive `
+    -Path "$OutputDir\*" `
+    -DestinationPath "$OutputDir.zip" `
+    -Force
+
+# =========================================================
+# Completion
+# =========================================================
+
+Write-Host "`n[+] DFIR TRIAGE COMPLETE!" -ForegroundColor Green
+Write-Host "[+] Results saved in: $OutputDir" -ForegroundColor Green
+Write-Host "[+] Archive saved as: $OutputDir.zip" -ForegroundColor Green
+
+Write-Host @"
+
+=========================================================
+Recommended Investigation Workflow
+=========================================================
+
+1. Review:
+   - Encoded PowerShell
+   - LOLBIN activity
+   - Remote access tools
+   - WMI persistence
+   - Registry persistence
+   - Exfiltration tools
+
+2. Investigate:
+   - Parent-child process chains
+   - Network connections
+   - Services & scheduled tasks
+   - DNS queries
+   - Beaconing activity
+   - Cloud storage communication
+
+3. Upload SHA256 hashes to:
+   - VirusTotal
+   - MalwareBazaar
+   - Hybrid Analysis
+
+4. Correlate:
+   - File modifications
+   - Process execution
+   - Network activity
+   - Persistence events
+
+5. Scope:
+   - Additional hosts
+   - Shared file hashes
+   - Shared infrastructure
+   - Shared DNS activity
+
+=========================================================
+
+"@

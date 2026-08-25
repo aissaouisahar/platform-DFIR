@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Rapport d'Incident DFIR — {{ case_id }}</title>
+<style>
+    @page {
+        size: A4;
+        margin: 2cm 1.8cm 2.2cm 1.8cm;
+        @bottom-center {
+            content: "Rapport d'incident DFIR — " "{{ case_id }}" " — page " counter(page) " / " counter(pages);
+            font-size: 8pt;
+            color: #64748b;
+        }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+        font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+        font-size: 10.5pt;
+        line-height: 1.5;
+        color: #1e293b;
+        margin: 0;
+    }
+
+    h1, h2, h3, h4 { font-family: "Segoe UI", Arial, Helvetica, sans-serif; color: #0f172a; }
+
+    /* ---------------------------------------------------------------- */
+    /* Page de garde                                                    */
+    /* ---------------------------------------------------------------- */
+    .cover {
+        border-bottom: 4px solid #0f172a;
+        padding-bottom: 18px;
+        margin-bottom: 28px;
+    }
+    .cover .kicker {
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 8.5pt;
+        color: #64748b;
+        font-weight: 600;
+    }
+    .cover h1 {
+        font-size: 22pt;
+        margin: 4px 0 10px 0;
+    }
+    .cover .meta-grid {
+        display: table;
+        width: 100%;
+        margin-top: 10px;
+        border-collapse: collapse;
+    }
+    .cover .meta-row { display: table-row; }
+    .cover .meta-cell {
+        display: table-cell;
+        padding: 4px 18px 4px 0;
+        font-size: 9.5pt;
+        vertical-align: top;
+    }
+    .cover .meta-label {
+        color: #64748b;
+        font-weight: 600;
+        display: block;
+        font-size: 8pt;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+    }
+    .cover .verdict-banner {
+        margin-top: 16px;
+        padding: 10px 14px;
+        border-radius: 4px;
+        background: #f1f5f9;
+        border-left: 5px solid #334155;
+        font-size: 9.5pt;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Sections                                                          */
+    /* ---------------------------------------------------------------- */
+    section.report-section {
+        margin-bottom: 26px;
+        page-break-inside: avoid;
+    }
+    section.report-section.break-before {
+        page-break-before: always;
+    }
+    .section-heading {
+        display: table;
+        width: 100%;
+        border-bottom: 2px solid #0f172a;
+        padding-bottom: 6px;
+        margin-bottom: 12px;
+    }
+    .section-heading .num {
+        display: table-cell;
+        width: 34px;
+        font-size: 16pt;
+        font-weight: 700;
+        color: #94a3b8;
+        vertical-align: bottom;
+    }
+    .section-heading .title {
+        display: table-cell;
+        vertical-align: bottom;
+        font-size: 14pt;
+        font-weight: 700;
+    }
+
+    .llm-generated-note {
+        font-size: 7.8pt;
+        color: #94a3b8;
+        font-style: italic;
+        margin-bottom: 8px;
+    }
+    .narrative { font-size: 10pt; }
+    .narrative p { margin: 0 0 8px 0; }
+    .narrative ul, .narrative ol { margin: 0 0 8px 18px; padding: 0; }
+    .narrative li { margin-bottom: 3px; }
+    .narrative strong { color: #0f172a; }
+    .narrative h1, .narrative h2, .narrative h3 { font-size: 10.5pt; margin: 10px 0 4px 0; }
+
+    .fallback-notice {
+        background: #fef3c7;
+        border-left: 4px solid #ca8a04;
+        padding: 8px 12px;
+        font-size: 9pt;
+        color: #713f12;
+        border-radius: 3px;
+    }
+
+    .factual-summary {
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-left: 4px solid #0f172a;
+        border-radius: 3px;
+        padding: 10px 14px;
+        margin-bottom: 12px;
+    }
+    .factual-summary p { margin: 0 0 6px 0; }
+    .factual-summary p:last-child { margin-bottom: 0; }
+
+    /* ---------------------------------------------------------------- */
+    /* Stat tiles                                                        */
+    /* ---------------------------------------------------------------- */
+    .stat-row {
+        display: table;
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: separate;
+        border-spacing: 8px 0;
+        margin-bottom: 14px;
+    }
+    .stat-tile {
+        display: table-cell;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 4px;
+        padding: 8px 10px;
+        text-align: center;
+    }
+    .stat-tile .stat-value { font-size: 15pt; font-weight: 700; color: #0f172a; display: block; }
+    .stat-tile .stat-label { font-size: 7.5pt; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    /* ---------------------------------------------------------------- */
+    /* Tables                                                            */
+    /* ---------------------------------------------------------------- */
+    table.data-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 8.8pt;
+        margin-bottom: 12px;
+    }
+    table.data-table th {
+        background: #0f172a;
+        color: #f8fafc;
+        text-align: left;
+        padding: 6px 8px;
+        font-weight: 600;
+        font-size: 8.2pt;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    table.data-table {
+        table-layout: fixed;
+    }
+    table.data-table td {
+        padding: 5px 8px;
+        border-bottom: 1px solid #e2e8f0;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+    table.data-table tr:nth-child(even) td { background: #f8fafc; }
+    table.data-table td.mono, table.data-table td code {
+        font-family: "Consolas", "Courier New", monospace;
+        font-size: 8pt;
+        overflow-wrap: anywhere;
+        word-break: break-all;
+    }
+    table.data-table td.num { text-align: right; }
+
+    /* ---------------------------------------------------------------- */
+    /* Badges de severite / score                                       */
+    /* ---------------------------------------------------------------- */
+    .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-size: 7.8pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        white-space: nowrap;
+    }
+    table.data-table .badge { font-size: 7pt; padding: 2px 6px; }
+    .badge-critical { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .badge-high     { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
+    .badge-medium   { background: #fef3c7; color: #a16207; border: 1px solid #fde68a; }
+    .badge-low      { background: #ecfccb; color: #4d7c0f; border: 1px solid #bef264; }
+    .badge-critical-ioc { background: #7f1d1d; color: #fee2e2; border: 1px solid #7f1d1d; }
+    .badge-suspicious   { background: #fef3c7; color: #a16207; border: 1px solid #fde68a; }
+    .badge-clean        { background: #ecfccb; color: #4d7c0f; border: 1px solid #bef264; }
+    .badge-allowlisted  { background: #e2e8f0; color: #475569; border: 1px solid #cbd5e1; }
+    .badge-unknown      { background: #e2e8f0; color: #64748b; border: 1px solid #cbd5e1; }
+    .badge-not_checked  { background: #e2e8f0; color: #64748b; border: 1px solid #cbd5e1; }
+
+    /* ---------------------------------------------------------------- */
+    /* Timeline / kill-chain                                             */
+    /* ---------------------------------------------------------------- */
+    .killchain-card {
+        border: 1px solid #e2e8f0;
+        border-left: 4px solid #334155;
+        border-radius: 3px;
+        padding: 8px 12px;
+        margin-bottom: 8px;
+        font-size: 9pt;
+    }
+    .killchain-card .kc-head { font-weight: 700; margin-bottom: 3px; }
+    .killchain-card .kc-phases { color: #334155; }
+    .conf-TRES_ELEVEE, .conf-ELEVEE { border-left-color: #b91c1c; }
+    .conf-MOYENNE { border-left-color: #ca8a04; }
+
+    ul.interpretation-list { margin: 0 0 12px 0; padding: 0; list-style: none; }
+    ul.interpretation-list li {
+        padding: 6px 10px 6px 12px;
+        border-left: 3px solid #0369a1;
+        background: #f0f9ff;
+        margin-bottom: 6px;
+        font-size: 9pt;
+        border-radius: 2px;
+    }
+
+    .ioc-summary-line { font-size: 9pt; color: #475569; margin-bottom: 10px; }
+
+    .footer-page-note {
+        margin-top: 20px;
+        font-size: 7.5pt;
+        color: #94a3b8;
+        border-top: 1px solid #e2e8f0;
+        padding-top: 6px;
+    }
+
+    .empty-note { font-size: 9pt; color: #94a3b8; font-style: italic; }
+</style>
+</head>
+<body>
+
+    <div class="cover">
+        <span class="kicker">Rapport d'incident — Digital Forensics &amp; Incident Response</span>
+        <h1>Rapport d'Incident DFIR</h1>
+        <div class="meta-grid">
+            <div class="meta-row">
+                <div class="meta-cell">
+                    <span class="meta-label">Identifiant du cas</span>
+                    {{ case_id }}
+                </div>
+                <div class="meta-cell">
+                    <span class="meta-label">Hôte analysé</span>
+                    {{ hostname or "N/A" }}
+                </div>
+                <div class="meta-cell">
+                    <span class="meta-label">Généré le</span>
+                    {{ generated_at }}
+                </div>
+                <div class="meta-cell">
+                    <span class="meta-label">Analyse assistée par</span>
+                    {{ llm_model or "non disponible" }}
+                </div>
+            </div>
+        </div>
+        <div class="verdict-banner">
+            <strong>Portée :</strong> {{ meta.total_rules_evaluated or "?" }} entrées de règles de détection évaluées (catalogue Sigma),
+            {{ findings|length }} déclenchées.
+            Répartition des sévérités :
+            {% for sev, count in meta.severity_breakdown.items() %}<span class="badge badge-{{ sev|lower }}">{{ sev }} × {{ count }}</span>&nbsp;{% endfor %}
+        </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- 1. RESUME EXECUTIF                                                -->
+    <!-- ================================================================ -->
+    <section class="report-section">
+        <div class="section-heading"><span class="num">1</span><span class="title">Résumé exécutif</span></div>
+
+        {% if factual_summary %}
+            <div class="factual-summary narrative">{{ factual_summary|safe }}</div>
+        {% endif %}
+
+        {% if sections.resume %}
+            <p class="llm-generated-note">Analyse complémentaire rédigée par IA ({{ llm_model }}) — à recouper avec la synthèse factuelle ci-dessus avant diffusion.</p>
+            <div class="narrative">{{ sections.resume|safe }}</div>
+        {% elif not factual_summary %}
+            <div class="fallback-notice">
+                Résumé indisponible : aucun finding détecté et aucune analyse LLM disponible.
+            </div>
+        {% endif %}
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- 2. FINDINGS                                                       -->
+    <!-- ================================================================ -->
+    <section class="report-section break-before">
+        <div class="section-heading"><span class="num">2</span><span class="title">Findings détectés</span></div>
+        {% if sections.findings %}
+            <p class="llm-generated-note">Regroupement thématique par analyse assistée par IA — le tableau ci-dessous liste l'intégralité des détections déterministes.</p>
+            <div class="narrative">{{ sections.findings|safe }}</div>
+        {% endif %}
+        {% if findings %}
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="width:6%">ID</th>
+                    <th style="width:34%">Finding</th>
+                    <th style="width:9%">Sévérité</th>
+                    <th style="width:14%">MITRE ATT&amp;CK</th>
+                    <th style="width:16%">Kill Chain</th>
+                    <th style="width:8%">Occ.</th>
+                    <th style="width:13%">Fichier source</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in findings %}
+                <tr>
+                    <td class="mono">ID-{{ "%02d"|format(loop.index) }}</td>
+                    <td>{{ f.name }}</td>
+                    <td><span class="badge badge-{{ (f.severity or "")|lower }}">{{ f.severity or "?" }}</span></td>
+                    <td class="mono">{{ f.mitre or "—" }}</td>
+                    <td>{{ f.killchain or "—" }}</td>
+                    <td class="num">{{ f.hits }}</td>
+                    <td class="mono">{{ f.source_csv or f.file or "—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty-note">Aucun finding avec détection positive.</p>
+        {% endif %}
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- 3. CORRELATION ET TIMELINE                                        -->
+    <!-- ================================================================ -->
+    <section class="report-section break-before">
+        <div class="section-heading"><span class="num">3</span><span class="title">Corrélation et Timeline</span></div>
+
+        {% if correlation %}
+        <div class="stat-row">
+            <div class="stat-tile"><span class="stat-value">{{ correlation.correlation_summary.process_tree_nodes or 0 }}</span><span class="stat-label">Nœuds processus</span></div>
+            <div class="stat-tile"><span class="stat-value">{{ correlation.correlation_summary.bursts_detected or 0 }}</span><span class="stat-label">Rafales détectées</span></div>
+            <div class="stat-tile"><span class="stat-value">{{ correlation.correlation_summary.killchain_attacks or 0 }}</span><span class="stat-label">Chaînes kill-chain</span></div>
+            <div class="stat-tile"><span class="stat-value">{{ correlation.correlation_summary.external_targets_shared or 0 }}</span><span class="stat-label">Cibles réseau externes</span></div>
+        </div>
+
+        {% if sections.correlation %}
+            <p class="llm-generated-note">Narratif rédigé par analyse assistée par IA à partir des corrélations prouvées ci-dessous (non recalculées par le modèle).</p>
+            <div class="narrative">{{ sections.correlation|safe }}</div>
+        {% endif %}
+
+        {% if correlation.interpretation %}
+        <ul class="interpretation-list">
+            {% for line in correlation.interpretation %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+
+        {% if correlation.killchain_attacks %}
+        <h3 style="font-size:10pt;margin:10px 0 6px 0;">Chaînes kill-chain prouvées (PID parent commun)</h3>
+        {% for k in correlation.killchain_attacks[:8] %}
+        <div class="killchain-card {{ k.conf_class }}">
+            <div class="kc-head">Processus parent {{ k.parent_pid }} — confiance {{ k.confidence }} ({{ k.finding_count }} findings, {{ k.mitre_techniques|length }} techniques MITRE)</div>
+            <div class="kc-phases">{{ k.phases_covered|join(" → ") }}</div>
+        </div>
+        {% endfor %}
+        {% endif %}
+
+        {% if correlation.process_risk_scores %}
+        <h3 style="font-size:10pt;margin:10px 0 6px 0;">Processus les plus à risque (score déterministe)</h3>
+        <table class="data-table">
+            <thead><tr><th>PID</th><th>Processus</th><th class="num">Score</th><th class="num">Findings</th><th>Sévérités</th></tr></thead>
+            <tbody>
+                {% for p in correlation.process_risk_scores[:10] %}
+                <tr>
+                    <td class="mono">{{ p.pid }}</td>
+                    <td>{{ p.name }}</td>
+                    <td class="num">{{ p.score }}</td>
+                    <td class="num">{{ p.finding_count }}</td>
+                    <td>{{ p.severities }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
+        {% if correlation.time_windows %}
+        <h3 style="font-size:10pt;margin:10px 0 6px 0;">Fenêtres temporelles d'activité</h3>
+        <table class="data-table">
+            <thead><tr><th>Début</th><th>Fin</th><th class="num">Durée (s)</th><th class="num">Findings</th><th>Rafale</th></tr></thead>
+            <tbody>
+                {% for w in correlation.time_windows %}
+                <tr>
+                    <td class="mono">{{ w.start }}</td>
+                    <td class="mono">{{ w.end }}</td>
+                    <td class="num">{{ w.duration_seconds }}</td>
+                    <td class="num">{{ w.finding_count }}</td>
+                    <td>{% if w.is_burst %}<span class="badge badge-critical">Rafale</span>{% else %}—{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
+        {% else %}
+        <p class="empty-note">Aucune donnée de corrélation disponible pour ce cas.</p>
+        {% endif %}
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- 4. IOC                                                            -->
+    <!-- ================================================================ -->
+    <section class="report-section break-before">
+        <div class="section-heading"><span class="num">4</span><span class="title">Indicateurs de compromission (IOC)</span></div>
+
+        <p class="ioc-summary-line">
+            {{ iocs_total }} IOC extraits au total —
+            {% for score, count in iocs_by_score.items() %}<span class="badge badge-{{ score }}">{{ score }} × {{ count }}</span>&nbsp;{% endfor %}
+        </p>
+
+        {% if sections.ioc %}
+            <p class="llm-generated-note">Narratif rédigé par analyse assistée par IA à partir des vérifications VirusTotal / hashlookup ci-dessous.</p>
+            <div class="narrative">{{ sections.ioc|safe }}</div>
+        {% endif %}
+
+        {% if iocs_risky %}
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="width:8%">Type</th>
+                    <th style="width:30%">Valeur</th>
+                    <th style="width:14%">Score</th>
+                    <th style="width:13%">Détections</th>
+                    <th style="width:20%">Source(s)</th>
+                    <th style="width:15%">Tags</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for i in iocs_risky %}
+                <tr>
+                    <td>{{ i.type }}</td>
+                    <td class="mono">{{ i.value }}</td>
+                    <td><span class="badge badge-{{ i.score }}">{{ i.score }}</span></td>
+                    <td class="num" style="white-space:nowrap;">{{ i.malicious }}/{{ i.malicious + i.suspicious + i.harmless + i.undetected }}&nbsp;moteurs</td>
+                    <td class="mono">{{ i.source_csvs|join(", ") }}</td>
+                    <td>{{ i.tags|join(", ") }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty-note">Aucun IOC à risque (critical/high/suspicious) — tous les IOC vérifiés sont clean ou allowlistés.</p>
+        {% endif %}
+
+        {% if iocs_not_checked %}
+        <p class="empty-note">{{ iocs_not_checked|length }} IOC non vérifié(s) (pas de clé API ou service indisponible) — ne pas considérer comme confirmés malveillants.</p>
+        {% endif %}
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- 5. RECOMMANDATIONS                                                -->
+    <!-- ================================================================ -->
+    <section class="report-section break-before">
+        <div class="section-heading"><span class="num">5</span><span class="title">Recommandations</span></div>
+        {% if sections.recommandations %}
+            <p class="llm-generated-note">Recommandations rédigées par analyse assistée par IA — à valider par un analyste avant action.</p>
+            <div class="narrative">{{ sections.recommandations|safe }}</div>
+        {% else %}
+        <div class="fallback-notice">
+            Recommandations narratives indisponibles. Actions minimales suggérées à partir des données déterministes :
+            <ul>
+                {% if correlation and correlation.process_risk_scores %}<li>Investiguer en priorité le(s) processus PID {{ correlation.process_risk_scores[0].pid }} ({{ correlation.process_risk_scores[0].name }}), score de risque le plus élevé.</li>{% endif %}
+                {% if iocs_risky %}<li>Bloquer/surveiller les {{ iocs_risky|length }} IOC à risque listés en section 4.</li>{% endif %}
+                <li>Examiner manuellement les {{ findings|selectattr("severity", "equalto", "Critical")|list|length }} finding(s) de sévérité Critical.</li>
+            </ul>
+        </div>
+        {% endif %}
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- 6. ANNEXES                                                        -->
+    <!-- ================================================================ -->
+    <section class="report-section break-before">
+        <div class="section-heading"><span class="num">6</span><span class="title">Annexes — Angles morts et limites</span></div>
+        {% if sections.annexes %}
+            <div class="narrative">{{ sections.annexes|safe }}</div>
+        {% endif %}
+
+        {% if blind_spots %}
+        <table class="data-table">
+            <thead><tr><th>Fichier CSV</th><th>Raison</th><th class="num">Règles bloquées</th></tr></thead>
+            <tbody>
+                {% for b in blind_spots %}
+                <tr>
+                    <td class="mono">{{ b.csv }}</td>
+                    <td>{{ b.reason }}</td>
+                    <td class="num">{{ b.rules_blocked }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty-note">Aucun angle mort signalé.</p>
+        {% endif %}
+
+        <div class="footer-page-note">
+            Rapport généré automatiquement le {{ generated_at }} — pipeline DFIR (Briques 1-5).
+            Modèle d'analyse : {{ llm_model or "aucun" }}.
+            Ce document combine des preuves déterministes (règles Sigma, corrélation par jointure de PID/horodatage, vérification VirusTotal/hashlookup) et une synthèse assistée par IA — toute affirmation narrative doit être recoupée avec les tableaux de preuves ci-dessus avant action.
+        </div>
+    </section>
+
+</body>
+</html>

@@ -1,0 +1,44 @@
+# --- Environnements Python ---
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Secrets ---
+IOC/.env
+.env
+
+# --- Caches / donnees telechargees (regenerees automatiquement) ---
+IOC/vt_cache.json
+IOC/hashlookup_cache.json
+IOC/iocs.json
+IOC/iocs_avant_warninglists.json
+IOC/threatfox_recent.csv
+IOC/watchlists/
+
+# --- Sorties generees par les executions (pas du code source) ---
+analyzer/output/
+analyzer/findings_raw.json
+report/output/
+server/cases/
+outputllm/llm_test/
+outputllm/test_agg/
+outputllm/findings.json
+outputllm/findings_raw.json
+outputllm/findings_aggregated.json
+outputllm/raport.pdf
+
+# --- Archives de preuves / triage (volumineuses, pas du code) ---
+collector/*.zip
+*.zip
+
+# --- Dossiers/fichiers hors perimetre du depot (donnees partagees, archives) ---
+Shared/
+__pycache__-*.zip
+
+# --- Divers ---
+.claude/
+.idea/
+.vscode/
+*.bak
