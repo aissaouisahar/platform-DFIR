@@ -135,11 +135,3 @@ python IOC/ioc_pipeline.py <evidence_folder>
 python report/render_report.py <case_folder>
 ```
 
-## Notes
-
-- Real case data (`server/cases/`), API caches, MISP watchlists, and secrets
-  (`IOC/.env`) are intentionally excluded from this repository (see
-  `.gitignore`): these are runtime outputs/data, not source code.
-- `IOC/.env.example` documents the required environment variable
-  (`VT_API_KEY`) without exposing any real key. Copy it to `IOC/.env` and
-  fill in your own VirusTotal API key to run the IOC enrichment stage.
