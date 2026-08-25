@@ -40,16 +40,7 @@ The project is organized into 4 components that communicate with each other:
 ## 1. Collector — `collector/`
 
 PowerShell script (`DFIRFinal.ps1`) run with administrator privileges on the
-machine under investigation. It performs a full triage and exports
-everything to CSV:
-
-- Process tree (parent/child relationships), executable hashing
-- Persistence (Registry, scheduled tasks, services, Startup folder, WMI)
-- Command & Control (network connections, non-standard ports, beaconing, DNS)
-- Exfiltration (DNS tunneling, PowerShell history, compression/upload)
-- LOLBin abuse, encoded PowerShell
-- Remote access tools (RMM, AnyDesk, TeamViewer...)
-- System info, local users and groups
+machine under investigation. 
 
 The result is a timestamped ZIP (`DFIR_Triage_<timestamp>.zip`) sent to the
 server.
@@ -86,9 +77,9 @@ The detection core.
 Extracts indicators of compromise from the collector's CSVs (domains, IPs,
 hashes, URLs) and enriches them:
 
-- **VirusTotal** (per-engine AV detection score)
+- **VirusTotal** 
 - **hashlookup** (CIRCL — filters out known-legitimate file hashes)
-- **ThreatFox** (Abuse.ch — known C2 feed)
+- **ThreatFox**
 - **MISP warninglists** (`warninglists.py`) — allowlisting of known false positives (Microsoft, AWS, Cloudflare, CDNs...)
 
 ## Report — `report/render_report.py`
