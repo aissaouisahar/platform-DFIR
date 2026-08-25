@@ -5,7 +5,6 @@ security incidents on Windows machines. The pipeline starts with a triage
 script run on the potentially compromised host and ends with a
 human-readable incident report enriched by a local LLM.
 
-Built as part of a 2nd-year internship project.
 
 ## Pipeline overview
 
@@ -13,11 +12,11 @@ The project is organized into 4 components that communicate with each other:
 
 ```
    Monitored machine                Central server              Analysis & Reporting
-┌───────────────────┐   ZIP    ┌───────────────────┐  CSV   ┌──────────────────────┐
-│  collector/        │ ───────▶│  server/           │───────▶│  analyzer/           │
-│  DFIRFinal.ps1     │  POST   │  app.py (Flask)    │        │  401 detection rules │
-│  (Collector)       │ /upload │  (Server)          │        │  + correlation       │
-└───────────────────┘         └───────────────────┘         │  engine + LLM        │
+┌───────────────────┐   ZIP    ┌───────────────────┐  CSV     ┌──────────────────────┐
+│  collector/       │ ───────▶ │  server/          ───────▶  │ analyzer/            │
+│  DFIRFinal.ps1    │  POST    │  app.py (Flask)   │          │  401 detection rules │
+│  (Collector)      │ /upload  │  (Server)         │          │  + correlation       │
+└───────────────────┘          └───────────────────┘          │  engine + LLM        │
                                                               │  analysis            │
                                                               │  (Analyzer)          │
                                                               └──────────┬───────────┘
@@ -34,7 +33,7 @@ The project is organized into 4 components that communicate with each other:
                                                               │  report/             │
                                                               │  render_report.py    │
                                                               │  → HTML / PDF        │
-                                                              └───────────────────────┘
+                                                              └──────────────────────┘
 ```
 
 ## 1. Collector — `collector/`
