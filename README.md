@@ -111,26 +111,7 @@ benchmark** on DFIR/MITRE ATT&CK knowledge
 - External APIs: **VirusTotal**, **hashlookup (CIRCL)**, **ThreatFox (Abuse.ch)**
 - Detection rules inspired by **SigmaHQ**; correlation inspired by **IRFlow**
 
-## Running the pipeline
 
-```bash
-# 1. Collection (on the machine under investigation, PowerShell as admin)
-.\collector\DFIRFinal.ps1
-
-# 2. Start the central server
-python server/app.py
-# then send the ZIP produced in step 1 to POST /upload
-
-# --- Or locally, without going through the server ---
-
-# 3. Rule evaluation + export + LLM analysis
-python analyzer/test_rules.py <evidence_folder> --aggregate --llm-mode aggregated
-
-# 4. IOC enrichment pipeline
-cp IOC/.env.example IOC/.env   # then fill in your own VT_API_KEY
-python IOC/ioc_pipeline.py <evidence_folder>
-
-# 5. Final report generation
 python report/render_report.py <case_folder>
 ```
 
